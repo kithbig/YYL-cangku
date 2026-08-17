@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🎯 幸运大转盘 · 班级点名</title>
+    <style>
+        /* ===== 全局重置 & 基础 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'PingFang SC', Roboto, 'Helvetica Neue', sans-serif;
+            background: linear-gradient(145deg, #0f0c29, #302b63, #24243e);
+            padding: 20px;
+            margin: 0;
+        }
+
+        /* ===== 主容器 ===== */
+        .container {
+            background: rgba(255, 255, 255, 0.07);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-radius: 48px;
+            padding: 36px 40px 44px;
+            max-width: 620px;
+            width: 100%;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* ===== 标题 ===== */
+        .title {
+            text-align: center;
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #fff;
+            margin-bottom: 20px;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .title span {
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* ===== 转盘容器 ===== */
+        .wheel-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-width: 480px;
+            margin: 0 auto 26px;
+            touch-action: none;
+        }
+
+        /* ===== Canvas 转盘 ===== */
+        #wheelCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 215, 0, 0.25), 0 0 0 8px rgba(255, 255, 255, 0.06);
+            background: #1e1e2f;
+            transition: box-shadow 0.3s;
+            cursor: pointer;
+        }
+        #wheelCanvas.spinning {
+            box-shadow: 0 12px 50px rgba(255, 200, 0, 0.25), 0 0 0 4px rgba(255, 215, 0, 0.4), 0 0 0 8px rgba(255, 255, 255, 0.08);
+        }
+
+        /* ===== 指针 (纯CSS) ===== */
+        .pointer {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            filter: drop-shadow(0 4px 12px rgba(255, 50, 50, 0.6));
+            transition: filter 0.2s;
+        }
+        .pointer svg {
+            display: block;
+            width: 44px;
+            height: 48px;
+        }
+        .pointer.active {
+            filter: drop-shadow(0 4px 24px rgba(255, 200, 0, 0.8));
+        }
+
+        /* ===== 控制区 ===== */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            margin-top: 4px;
+        }
+
+        .input-row {
+            position: relative;
+            display: flex;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 60px;
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
+            transition: border-color 0.3s, background 0.3s;
+            padding: 2px 2px 2px 20px;
+        }
+        .input-row:focus-within {
+            border-color: rgba(255, 215, 0, 0.5);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 0 0 4px rgba(255, 215, 0, 0.08);
+        }
+        .input-row .icon {
+            font-size: 18px;
+            opacity: 0.6;
+            margin-right: 8px;
+            flex-shrink: 0;
+            color: #fff;
+        }
+        .input-row input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            font-size: 16px;
+            color: #fff;
+            padding: 14px 8px 14px 0;
+            min-width: 0;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+        .input-row input::placeholder {
+            color: rgba(255, 255, 255, 0.4);
+            font-weight: 400;
+            font-size: 15px;
+        }
+        .input-row input:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .input-row .badge {
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 4px 14px;
+            border-radius: 40px;
+            white-space: nowrap;
+            margin-right: 4px;
+            transition: all 0.3s;
+        }
+        .input-row .badge.active {
+            background: rgba(255, 215, 0, 0.2);
+            color: #ffd700;
+        }
+
+        /* ===== 开始/停止按钮 ===== */
+        .btn-spin {
+            position: relative;
+            width: 100%;
+            padding: 16px 20px;
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            border: none;
+            border-radius: 60px;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: #fff;
+            cursor: pointer;
+            box-shadow: 0 8px 28px rgba(245, 87, 108, 0.35);
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            user-select: none;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+        .btn-spin:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.01);
+            box-shadow: 0 12px 36px rgba(245, 87, 108, 0.45);
+        }
+        .btn-spin:active:not(:disabled) {
+            transform: translateY(0px) scale(0.98);
+            box-shadow: 0 4px 16px rgba(245, 87, 108, 0.3);
+        }
+        .btn-spin:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+        }
+        .btn-spin .emoji {
+            font-size: 26px;
+            line-height: 1;
+        }
+
+        /* 停止状态 (红色系) */
+        .btn-spin.is-stopping {
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            box-shadow: 0 8px 28px rgba(255, 210, 0, 0.35);
+        }
+        .btn-spin.is-stopping:hover:not(:disabled) {
+            box-shadow: 0 12px 36px rgba(255, 210, 0, 0.45);
+        }
+
+        /* ===== 结果弹窗 ===== */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            padding: 20px;
+        }
+        .modal-overlay.show {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .modal-box {
+            background: linear-gradient(145deg, #1e1e2f, #2a2a4a);
+            border-radius: 40px;
+            padding: 40px 48px 44px;
+            max-width: 440px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 40px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+            transform: scale(0.85) translateY(20px);
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+            opacity: 0;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .modal-overlay.show .modal-box {
+            transform: scale(1) translateY(0);
+            opacity: 1;
+        }
+
+        .modal-box .big-emoji {
+            font-size: 60px;
+            margin-bottom: 8px;
+            display: block;
+        }
+        .modal-box h2 {
+            font-size: 30px;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 6px;
+            letter-spacing: 1px;
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .modal-box .sub {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 15px;
+            font-weight: 500;
+            margin-bottom: 14px;
+            letter-spacing: 1px;
+        }
+        .modal-box .name-display {
+            font-size: 52px;
+            font-weight: 800;
+            color: #ffd700;
+            padding: 10px 0 16px;
+            text-shadow: 0 0 30px rgba(255, 215, 0, 0.2);
+            word-break: break-word;
+            letter-spacing: 2px;
+            background: rgba(255, 215, 0, 0.04);
+            border-radius: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 215, 0, 0.08);
+        }
+        .modal-box .btn-confirm {
+            background: linear-gradient(135deg, #ffd700, #f7971e);
+            border: none;
+            padding: 14px 48px;
+            font-size: 18px;
+            font-weight: 700;
+            color: #1a1a2e;
+            border-radius: 60px;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(255, 215, 0, 0.25);
+            transition: all 0.25s ease;
+            letter-spacing: 1px;
+        }
+        .modal-box .btn-confirm:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 12px 32px rgba(255, 215, 0, 0.4);
+        }
+        .modal-box .btn-confirm:active {
+            transform: scale(0.96);
+        }
+
+        /* ===== 五彩纸屑(庆祝粒子) ===== */
+        .confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+            overflow: hidden;
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            animation: confettiFall linear forwards;
+        }
+        @keyframes confettiFall {
+            0% {
+                opacity: 1;
+                transform: translateY(-20px) rotate(0deg) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(110vh) rotate(720deg) scale(0.3);
+            }
+        }
+
+        /* ===== 响应式 ===== */
+        @media (max-width: 540px) {
+            .container {
+                padding: 24px 18px 28px;
+                border-radius: 32px;
+            }
+            .title {
+                font-size: 24px;
+                gap: 6px;
+            }
+            .title span {
+                font-size: 24px;
+            }
+            .pointer svg {
+                width: 34px;
+                height: 38px;
+            }
+            .pointer {
+                top: -8px;
+            }
+            .input-row {
+                padding: 0 0 0 14px;
+                border-radius: 40px;
+            }
+            .input-row input {
+                font-size: 14px;
+                padding: 12px 6px 12px 0;
+            }
+            .input-row .icon {
+                font-size: 15px;
+                margin-right: 4px;
+            }
+            .btn-spin {
+                font-size: 18px;
+                padding: 14px 16px;
+            }
+            .btn-spin .emoji {
+                font-size: 20px;
+            }
+            .modal-box {
+                padding: 32px 24px 34px;
+            }
+            .modal-box .name-display {
+                font-size: 38px;
+            }
+            .modal-box h2 {
+                font-size: 24px;
+            }
+            .modal-box .big-emoji {
+                font-size: 44px;
+            }
+            .input-row .badge {
+                font-size: 11px;
+                padding: 2px 10px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .container {
+                padding: 16px 12px 20px;
+                border-radius: 24px;
+            }
+            .title {
+                font-size: 20px;
+            }
+            .btn-spin {
+                font-size: 16px;
+                padding: 12px 12px;
+            }
+            .modal-box .name-display {
+                font-size: 30px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===== 主容器 ===== -->
+    <div class="container">
+        <div class="title">
+            🎯 <span>幸运大转盘</span> ✨
+        </div>
+
+        <!-- 转盘区域 -->
+        <div class="wheel-wrapper">
+            <!-- 指针 (SVG 三角形) -->
+            <div class="pointer" id="pointer">
+                <svg viewBox="0 0 44 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="pointerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#FFD700"/>
+                            <stop offset="100%" stop-color="#FF6B35"/>
+                        </linearGradient>
+                        <filter id="pointerShadow">
+                            <feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity="0.5"/>
+                        </filter>
+                    </defs>
+                    <polygon points="22,44 2,6 42,6" fill="url(#pointerGrad)" filter="url(#pointerShadow)" stroke="#fff" stroke-width="2"/>
+                    <circle cx="22" cy="16" r="5" fill="#fff" opacity="0.3"/>
+                </svg>
+            </div>
+
+            <canvas id="wheelCanvas" width="600" height="600"></canvas>
+        </div>
+
+        <!-- 控制区 -->
+        <div class="controls">
+            <div class="input-row">
+                <span class="icon">📝</span>
+                <input
+                type="text"
+                id="nameInput"
+                placeholder="输入名字，用逗号分隔…"
+                value="张子轩, 李雨桐, 王浩然, 刘梦瑶, 陈子涵, 赵欣怡, 周子豪, 吴语桐, 郑子轩, 林静瑶"
+                spellcheck="false"
+                />
+                <span class="badge" id="countBadge">0 人</span>
+            </div>
+
+            <button class="btn-spin" id="spinBtn">
+                <span class="emoji">🎰</span>
+                <span id="btnText">开始</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ===== 结果弹窗 ===== -->
+    <div class="modal-overlay" id="resultModal">
+        <div class="modal-box">
+            <span class="big-emoji">🎉</span>
+            <h2>恭喜被点名！</h2>
+            <div class="sub">🌟 幸运之星 🌟</div>
+            <div class="name-display" id="resultName">——</div>
+            <button class="btn-confirm" id="closeModal">✨ 太棒了 ✨</button>
+        </div>
+    </div>
+
+    <!-- ===== 五彩纸屑容器 ===== -->
+    <div class="confetti-container" id="confettiContainer"></div>
+
+    <script>
+        // ================================================================
+        //  JavaScript
+        // ================================================================
+
+        (function() {
+            'use strict';
+
+            // ---------- DOM 引用 ----------
+            const canvas = document.getElementById('wheelCanvas');
+            const ctx = canvas.getContext('2d');
+            const nameInput = document.getElementById('nameInput');
+            const spinBtn = document.getElementById('spinBtn');
+            const btnText = document.getElementById('btnText');
+            const countBadge = document.getElementById('countBadge');
+            const resultModal = document.getElementById('resultModal');
+            const resultName = document.getElementById('resultName');
+            const closeModalBtn = document.getElementById('closeModal');
+            const confettiContainer = document.getElementById('confettiContainer');
+            const pointerEl = document.getElementById('pointer');
+
+            // ---------- 状态 ----------
+            let names = [];
+            let currentAngle = 0; // 当前旋转角度 (弧度)
+            let speed = 0; // 当前角速度 (弧度/秒)
+            let isSpinning = false;
+            let isStopping = false;
+            let animId = null;
+            let lastTimestamp = 0;
+
+            // 预设颜色 (鲜艳、区分明显)
+            const COLORS = [
+                '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4',
+                '#FFEAA7', '#DDA0DD', '#FF9FF3', '#FECA57',
+                '#FF9F43', '#54A0FF', '#5F27CD', '#FF6348',
+                '#7BED9F', '#70A1FF', '#FF4757', '#2ED573',
+                '#F368E0', '#FFC048', '#1DD1A1', '#5F27CD',
+                '#EE5A24', '#0ABDE3', '#10AC84', '#C44569'
+            ];
+
+            // ---------- 工具函数 ----------
+            function getNamesFromInput() {
+                const raw = nameInput.value;
+                const items = raw.split(/[,，\s\n]+/)
+                    .map(s => s.trim())
+                    .filter(s => s.length > 0);
+                return items;
+            }
+
+            function updateBadge() {
+                const n = names.length;
+                countBadge.textContent = n + ' 人';
+                countBadge.classList.toggle('active', n > 0);
+            }
+
+            // ---------- 绘制转盘 ----------
+            function drawWheel(angle) {
+                const w = canvas.width;
+                const h = canvas.height;
+                const centerX = w / 2;
+                const centerY = h / 2;
+                const radius = Math.min(w, h) / 2 - 8;
+
+                ctx.clearRect(0, 0, w, h);
+
+                const n = names.length;
+                if (n === 0) {
+                    // 空状态：显示提示
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#2a2a4a';
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+                    ctx.font = '24px "Segoe UI", "PingFang SC", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('📋 输入名字', centerX, centerY - 10);
+                    ctx.font = '16px "Segoe UI", "PingFang SC", sans-serif';
+                    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+                    ctx.fillText('点击下方输入框添加', centerX, centerY + 28);
+                    return;
+                }
+
+                const sectorAngle = (Math.PI * 2) / n;
+
+                // 绘制每个扇形
+                for (let i = 0; i < n; i++) {
+                    const start = i * sectorAngle + angle;
+                    const end = start + sectorAngle;
+
+                    const color = COLORS[i % COLORS.length];
+
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, start, end);
+                    ctx.closePath();
+
+                    // 填充
+                    ctx.fillStyle = color;
+                    ctx.fill();
+
+                    // 描边分割线
+                    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+
+                    // 绘制文字
+                    const midAngle = start + sectorAngle / 2;
+                    const textRadius = radius * 0.64;
+                    const tx = centerX + Math.cos(midAngle) * textRadius;
+                    const ty = centerY + Math.sin(midAngle) * textRadius;
+
+                    const name = names[i];
+                    // 根据名字长度和数量调整字号
+                    let fontSize = 22;
+                    if (n > 12) fontSize = 18;
+                    if (n > 18) fontSize = 15;
+                    if (n > 24) fontSize = 13;
+                    if (name.length > 6) fontSize = Math.min(fontSize, 20);
+                    if (name.length > 10) fontSize = Math.min(fontSize, 16);
+
+                    ctx.save();
+                    ctx.translate(tx, ty);
+                    ctx.rotate(midAngle + (midAngle > Math.PI / 2 ? Math.PI : 0));
+
+                    ctx.fillStyle = '#fff';
+                    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                    ctx.shadowBlur = 8;
+                    ctx.font = `bold ${fontSize}px "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+
+                    // 文字截断
+                    let displayName = name;
+                    if (displayName.length > 12) {
+                        displayName = displayName.slice(0, 10) + '…';
+                    }
+                    ctx.fillText(displayName, 0, 0);
+                    ctx.restore();
+                }
+
+                // 外圈装饰
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // 内圈装饰小点
+                const dotCount = Math.min(n * 2, 32);
+                for (let i = 0; i < dotCount; i++) {
+                    const dotAngle = (i / dotCount) * Math.PI * 2 + angle;
+                    const dotR = radius - 6;
+                    const dx = centerX + Math.cos(dotAngle) * dotR;
+                    const dy = centerY + Math.sin(dotAngle) * dotR;
+                    ctx.beginPath();
+                    ctx.arc(dx, dy, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.5)' : 'rgba(255,215,0,0.5)';
+                    ctx.fill();
+                }
+
+                // 中心圆
+                const grad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, 28);
+                grad.addColorStop(0, '#ffd700');
+                grad.addColorStop(0.7, '#f7971e');
+                grad.addColorStop(1, '#e07b1a');
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, 26, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // 中心高光
+                ctx.beginPath();
+                ctx.arc(centerX - 6, centerY - 8, 8, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.fill();
+            }
+
+            // ---------- 计算当前指向的名字 ----------
+            function getSelectedName(angle) {
+                const n = names.length;
+                if (n === 0) return null;
+
+                const sectorAngle = (Math.PI * 2) / n;
+                // 指针在正上方: -π/2
+                let pointerAngle = -Math.PI / 2 - angle;
+                // 标准化到 [0, 2π)
+                pointerAngle = ((pointerAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                const index = Math.floor(pointerAngle / sectorAngle);
+                return names[index % n];
+            }
+
+            // ---------- 动画循环 ----------
+            function animate(timestamp) {
+                if (!lastTimestamp) lastTimestamp = timestamp;
+                const delta = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+                lastTimestamp = timestamp;
+
+                if (isSpinning) {
+                    // 更新角度
+                    currentAngle += speed * delta;
+
+                    // 如果正在减速
+                    if (isStopping) {
+                        // 指数衰减
+                        speed *= (1 - 2.8 * delta);
+                        if (speed < 0.005) {
+                            speed = 0;
+                            isSpinning = false;
+                            isStopping = false;
+                            // 转盘停止，显示结果
+                            showResult();
+                            updateUI();
+                            cancelAnimationFrame(animId);
+                            animId = null;
+                            canvas.classList.remove('spinning');
+                            pointerEl.classList.remove('active');
+                            return;
+                        }
+                    }
+
+                    // 绘制
+                    drawWheel(currentAngle);
+
+                    // 继续下一帧
+                    animId = requestAnimationFrame(animate);
+                } else {
+                    // 静止时也绘制 (保证显示)
+                    drawWheel(currentAngle);
+                }
+            }
+
+            // ---------- 开始旋转 ----------
+            function startSpin() {
+                names = getNamesFromInput();
+                if (names.length === 0) {
+                    nameInput.focus();
+                    nameInput.style.borderColor = '#f5576c';
+                    setTimeout(() => { nameInput.style.borderColor = ''; }, 800);
+                    return;
+                }
+                if (names.length === 1) {
+                    // 只有一个人，直接显示结果
+                    resultName.textContent = names[0];
+                    resultModal.classList.add('show');
+                    launchConfetti();
+                    return;
+                }
+
+                if (isSpinning) return;
+
+                // 重置速度，开始旋转
+                speed = 12 + Math.random() * 4; // 初始速度 12~16 rad/s
+                isSpinning = true;
+                isStopping = false;
+                lastTimestamp = 0;
+                canvas.classList.add('spinning');
+                pointerEl.classList.add('active');
+
+                updateUI();
+
+                if (animId) {
+                    cancelAnimationFrame(animId);
+                    animId = null;
+                }
+                animId = requestAnimationFrame(animate);
+            }
+
+            // ---------- 停止旋转 ----------
+            function stopSpin() {
+                if (!isSpinning || isStopping) return;
+                isStopping = true;
+                // 速度会逐渐衰减到0
+                updateUI();
+            }
+
+            // ---------- 显示结果 ----------
+            function showResult() {
+                const name = getSelectedName(currentAngle);
+                if (name) {
+                    resultName.textContent = name;
+                    resultModal.classList.add('show');
+                    launchConfetti();
+                } else {
+                    // fallback
+                    const n = names.length;
+                    if (n > 0) {
+                        const idx = Math.floor(Math.random() * n);
+                        resultName.textContent = names[idx];
+                        resultModal.classList.add('show');
+                        launchConfetti();
+                    }
+                }
+            }
+
+            // ---------- 五彩纸屑 ----------
+            function launchConfetti() {
+                const container = confettiContainer;
+                const colors = ['#FF6B6B', '#FECA57', '#48DBFB', '#FF9FF3', '#54A0FF', '#FFD700', '#7BED9F', '#FF9F43', '#DDA0DD',
+                    '#4ECDC4'
+                ];
+                const count = 80;
+                for (let i = 0; i < count; i++) {
+                    const el = document.createElement('div');
+                    el.className = 'confetti';
+                    const size = 6 + Math.random() * 10;
+                    el.style.width = size + 'px';
+                    el.style.height = size * (0.4 + Math.random() * 0.6) + 'px';
+                    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+                    el.style.left = Math.random() * 100 + '%';
+                    el.style.top = '-10%';
+                    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+                    el.style.animationDuration = (2 + Math.random() * 3) + 's';
+                    el.style.animationDelay = (Math.random() * 1.2) + 's';
+                    el.style.transform = `rotate(${Math.random() * 360}deg)`;
+                    container.appendChild(el);
+                }
+                // 自动清除
+                setTimeout(() => {
+                    container.innerHTML = '';
+                }, 5000);
+            }
+
+            // ---------- 更新UI ----------
+            function updateUI() {
+                const n = names.length;
+                updateBadge();
+
+                if (isSpinning) {
+                    if (isStopping) {
+                        btnText.textContent = '减速中…';
+                        spinBtn.classList.add('is-stopping');
+                        spinBtn.disabled = true;
+                    } else {
+                        btnText.textContent = '停止';
+                        spinBtn.classList.remove('is-stopping');
+                        spinBtn.disabled = false;
+                    }
+                    nameInput.disabled = true;
+                } else {
+                    btnText.textContent = '开始';
+                    spinBtn.classList.remove('is-stopping');
+                    spinBtn.disabled = (n === 0);
+                    nameInput.disabled = false;
+                    canvas.classList.remove('spinning');
+                    pointerEl.classList.remove('active');
+                }
+            }
+
+            // ---------- 重置转盘(当名字变化时) ----------
+            function resetWheel() {
+                if (isSpinning) return;
+                names = getNamesFromInput();
+                currentAngle = 0;
+                speed = 0;
+                drawWheel(0);
+                updateUI();
+            }
+
+            // ---------- 事件绑定 ----------
+            // 输入框变化
+            nameInput.addEventListener('input', function() {
+                if (isSpinning) return;
+                names = getNamesFromInput();
+                currentAngle = 0;
+                speed = 0;
+                drawWheel(0);
+                updateUI();
+            });
+
+            // 开始/停止按钮
+            spinBtn.addEventListener('click', function() {
+                if (isSpinning) {
+                    if (!isStopping) {
+                        stopSpin();
+                    }
+                } else {
+                    startSpin();
+                }
+            });
+
+            // 关闭弹窗
+            closeModalBtn.addEventListener('click', function() {
+                resultModal.classList.remove('show');
+                confettiContainer.innerHTML = '';
+            });
+
+            // 点击弹窗外部关闭 (仅点击overlay)
+            resultModal.addEventListener('click', function(e) {
+                if (e.target === resultModal) {
+                    resultModal.classList.remove('show');
+                    confettiContainer.innerHTML = '';
+                }
+            });
+
+            // 键盘快捷键: Enter 触发按钮
+            nameInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !isSpinning) {
+                    e.preventDefault();
+                    spinBtn.click();
+                }
+            });
+
+            // 窗口尺寸变化重绘 (防抖)
+            let resizeTimer = null;
+            window.addEventListener('resize', function() {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    if (!isSpinning) {
+                        drawWheel(currentAngle);
+                    }
+                }, 200);
+            });
+
+            // ---------- 初始化 ----------
+            function init() {
+                names = getNamesFromInput();
+                currentAngle = 0;
+                speed = 0;
+                drawWheel(0);
+                updateUI();
+                // 自动启动五彩纸屑 (仅装饰)
+                setTimeout(() => {
+                    if (names.length > 1) {
+                        // 小彩蛋: 页面加载后飘一点彩屑
+                        launchConfetti();
+                    }
+                }, 600);
+            }
+
+            init();
+
+            // 暴露一些方法便于调试 (非必须)
+            window.__wheel = {
+                start: startSpin,
+                stop: stopSpin,
+                reset: resetWheel,
+                draw: () => drawWheel(currentAngle),
+                getNames: () => names,
+                addName: (n) => {
+                    if (!isSpinning) {
+                        nameInput.value += (nameInput.value ? ', ' : '') + n;
+                        resetWheel();
+                    }
+                }
+            };
+
+        })();
+    </script>
+
+</body>
+</html>
